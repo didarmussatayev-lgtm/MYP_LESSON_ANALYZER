@@ -739,6 +739,7 @@ async def planner_extract(
     file: UploadFile | None = File(None),
     text: str = Form(""),
     subject_key: str = Form(""),
+    unit: str = Form(""),
     user: dict = Depends(auth.current_user),
 ) -> dict:
     import planner  # noqa: PLC0415 - тянет google-genai, грузим по требованию
@@ -761,12 +762,15 @@ async def planner_extract(
     with open(TAXONOMY_PATH, encoding="utf-8") as f:
         taxonomy = yaml.safe_load(f)
     try:
-        fields = await run_in_threadpool(planner.extract_planner, source, frameworks, taxonomy, subject_key or None)
+        result = await run_in_threadpool(
+            planner.extract_planner, source, frameworks, taxonomy, subject_key or None, unit.strip()[:120] or None
+        )
     except planner.PlannerError as e:
         raise HTTPException(422, str(e)) from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, _friendly_error(e)) from e
-    return {"fields": fields}
+    # Годовой план без выбранного юнита: {"needs_unit": true, "units": [...]}
+    return result
 
 
 app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")

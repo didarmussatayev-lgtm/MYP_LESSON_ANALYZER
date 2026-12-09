@@ -2044,6 +2044,11 @@ function plannerBox() {
         <button type="button" class="btn ghost" id="plannerPasteToggle">${t('Вставить текст')}</button>
       </div>
     </div>
+    <div class="planner-unit">
+      <label for="plannerUnit">${t('Юнит')}</label>
+      <select class="select" id="plannerUnit">${plannerUnitOptions()}</select>
+      <span class="cell-sub">${t('Если в файле все юниты за год, выберите нужный — данные возьмутся только из него.')}</span>
+    </div>
     <div id="plannerPaste" hidden style="margin-top:12px">
       <textarea class="textarea" id="plannerText" rows="6" placeholder="${t('Вставьте сюда текст unit planner или плана урока')}"></textarea>
       <div style="margin-top:8px"><button type="button" class="btn" id="plannerTextGo">${t('Заполнить')}</button></div>
@@ -2052,30 +2057,62 @@ function plannerBox() {
   </div>`;
 }
 
+function plannerUnitOptions(units) {
+  const first = `<option value="">${t('Один юнит в файле')}</option>`;
+  const list = units?.length
+    ? units.map(u => ({ value: String(u.number), label: `Unit ${u.number}${u.title ? ': ' + u.title : ''}` }))
+    : Array.from({ length: 8 }, (_, i) => ({ value: String(i + 1), label: `Unit ${i + 1}` }));
+  return first + list.map(u => `<option value="${esc(u.value)}">${esc(u.label)}</option>`).join('');
+}
+
 function bindPlanner(form, o, refreshSubject, saveDraft) {
   const status = $('#plannerStatus');
+  const unitSel = $('#plannerUnit');
   const setStatus = (html, cls = '') => { status.hidden = !html; status.innerHTML = html; status.style.color = cls === 'bad' ? 'var(--bad)' : ''; };
+  // Последний документ держим в памяти: после выбора юнита не нужно прикреплять файл заново.
+  let lastFd = null;
 
   async function run(fd) {
+    lastFd = fd;
     fd.set('subject_key', form.elements.subject_key.value);
+    fd.set('unit', unitSel.value);
     setStatus(t('<span class="spinner"></span> Читаем документ… обычно 10–30 секунд.'));
-    $$('#plannerBox button, #plannerBox label.btn').forEach(b => b.setAttribute('disabled', ''));
+    $$('#plannerBox button, #plannerBox label.btn, #plannerBox select').forEach(b => b.setAttribute('disabled', ''));
     try {
       const res = await fetch('/api/planner/extract', { method: 'POST', body: fd, credentials: 'same-origin' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(errorText(data, res.status));
+      if (data.needs_unit) {
+        unitSel.innerHTML = plannerUnitOptions(data.units);
+        unitSel.classList.add('autofilled');
+        unitSel.focus();
+        setStatus(t('В файле юнитов: {n}. Выберите юнит в списке — заполним только его.', { n: data.units.length }));
+        return;
+      }
+      if (data.units?.length) {
+        const keep = data.unit ? String(data.unit.number) : unitSel.value;
+        unitSel.innerHTML = plannerUnitOptions(data.units);
+        unitSel.value = keep;
+      }
       const n = applyPlannerFields(form, o, data.fields, refreshSubject);
       saveDraft();
-      setStatus(n ? t('Заполнено полей: {n}. Проверьте их и при необходимости поправьте.', { n }) : t('В документе не нашлось полей плана.'));
+      const from = data.unit ? `Unit ${data.unit.number}${data.unit.title ? ' «' + data.unit.title + '»' : ''}` : '';
+      setStatus(n
+        ? (from ? t('Заполнено из {unit}, полей: {n}. Проверьте их и при необходимости поправьте.', { unit: esc(from), n }) : t('Заполнено полей: {n}. Проверьте их и при необходимости поправьте.', { n }))
+        : t('В документе не нашлось полей плана.'));
       if (n) toast(t('План заполнен из документа.'));
     } catch (err) {
       setStatus(esc(err.message), 'bad');
     } finally {
-      $$('#plannerBox button, #plannerBox label.btn').forEach(b => b.removeAttribute('disabled'));
+      $$('#plannerBox button, #plannerBox label.btn, #plannerBox select').forEach(b => b.removeAttribute('disabled'));
       $('#plannerFile').value = '';
     }
   }
 
+  unitSel.addEventListener('change', () => {
+    unitSel.classList.remove('autofilled');
+    if (lastFd && unitSel.value) run(lastFd);
+  });
   $('#plannerFile').addEventListener('change', e => {
     const f = e.target.files[0]; if (!f) return;
     const fd = new FormData(); fd.set('file', f); run(fd);
