@@ -569,6 +569,10 @@ dialog .d-actions { display: flex; justify-content: flex-end; gap: 8px; padding:
 .planner-box { border: 1px dashed var(--border-strong); border-radius: var(--radius-lg); padding: 14px 16px; background: var(--surface-2); }
 .planner-row { display: flex; align-items: center; gap: 14px; justify-content: space-between; flex-wrap: wrap; }
 .planner-actions { display: flex; gap: 8px; }
+.planner-unit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.planner-unit label { font-weight: 600; font-size: 13px; }
+.planner-unit .select { width: auto; max-width: 100%; min-width: 220px; }
+.planner-unit .cell-sub { flex: 1 1 240px; }
 .planner-actions label.btn[disabled] { opacity: .55; pointer-events: none; }
 .autofilled { box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 35%, transparent) !important; transition: box-shadow .4s; }
 .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border-strong); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
